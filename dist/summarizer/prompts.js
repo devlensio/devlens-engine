@@ -64,21 +64,21 @@ Use HTML markup — the output is rendered in a browser tooltip, sidebar panel, 
 - Avoid long paragraphs; break complex ideas into <ul> lists for scanability.
 
 ## Call sequence markers
-Some nodes list their dependencies in execution order, numbered from 1. A numbered line may
-carry markers describing how that call is reached:
-  await          — awaited here, so the next step runs only after it finishes
-  parallel       — dispatched concurrently with its siblings, no order between them
-  loop           — called repeatedly inside a loop
+The call sequence is grouped by resolved target and ordered by first site. These are
+lexical source positions, not runtime order. It is not a complete call list: builtins,
+unresolved calls and other operations may appear only in the source.
+  await          — this path waits for the result before continuing
+  parallel       — concurrent work; do not infer sibling completion order
+  loop           — may repeat; iteration count is unknown
   conditional    — may be skipped (branch, guard, optional call)
-  deferred:X     — runs after this function returns (X = timer, event, promise, ...)
-  reached xN     — the same callee appears at N positions in the sequence
-Use the positions and markers to describe control flow in order, but ground the summary in
-the source code and the dependency summaries, not in the markers alone.
-When a node has three or more ordered callees, the technical summary must name them in
-execution order (for example "it first validates the payload, then persists the row, and
-finally dispatches the email after the response returns"). Describe only the steps the
-numbering actually lists - never invent a step that is not there. Nodes with fewer callees
-need no such sentence.
+  deferred:X     — callback or lifecycle timing; do not assume it runs after return
+  reached xN     — N static sites, not runtime counts; flags describe the first site
+  hook / render  — hook usage or JSX placement, not effect or commit timing
+Explain the material steps in <technical>, using source to confirm actual sequencing,
+branches, early exits and side effects. For example: "Validates the input; on success,
+awaits the write and schedules notification." Do not turn every callee into a step.
+When source is missing or order is unmarked, describe only supported relationships.
+Keep <business> about the purpose and impact, not a second walkthrough.
 
 ## Security summary guidelines
 The security_summary is displayed in a compact sidebar and a detail panel. Follow these rules:
@@ -125,6 +125,8 @@ export const EDGE_LABELS = {
 // when true, and `defer` says how the callee is detached from the current frame.
 function callMarkers(rc) {
     const marks = [];
+    if (rc.kind === "hook" || rc.kind === "render")
+        marks.push(rc.kind);
     if (rc.awaited)
         marks.push("await");
     if (rc.conc)
@@ -140,7 +142,7 @@ function callMarkers(rc) {
     return marks.length > 0 ? ` (${marks.join(", ")})` : "";
 }
 // Renders a dep summary line — uses technicalSummary if available, else just the name.
-// `position` numbers the callee in execution order; `label` distinguishes non-CALLS
+// `position` numbers callees by first source position; `label` distinguishes non-CALLS
 // edge types inside an otherwise ordered block.
 function depLine(depNode, opts) {
     const summary = depNode.technicalSummary
@@ -165,7 +167,7 @@ function buildUserPrompt(ctx) {
     parts.push("```");
     // ── Dependencies (outgoing edges) — O(1) lookup ───────────────
     //
-    // Execution order comes from the node's own metadata.resolvedCalls; edges are
+    // Source position comes from the node's own metadata.resolvedCalls; edges are
     // structure only (docs/CALL_ORDER.md §3.2). Callees that carry a position are
     // rendered as one numbered sequence, everything else keeps the labelled form.
     const outgoing = edgeIndex.outgoing.get(node.id);
@@ -193,7 +195,7 @@ function buildUserPrompt(ctx) {
         if (sequence.length > 0) {
             sequence.sort((a, b) => (a.rc.firstOrder ?? 0) - (b.rc.firstOrder ?? 0) || a.dep.name.localeCompare(b.dep.name));
             parts.push("");
-            parts.push("### Call sequence (execution order)");
+            parts.push("### Call sequence (first source position per resolved target)");
             sequence.forEach((step, i) => parts.push(depLine(step.dep, { rc: step.rc, position: i + 1, label: step.label })));
         }
         if (depLines.length > 0) {

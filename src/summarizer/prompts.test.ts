@@ -62,7 +62,7 @@ describe("summarizer prompt — call order", () => {
     metadata: { resolvedCalls: resolved },
   });
 
-  test("callees are numbered in execution order, not edge order", () => {
+  test("callees are numbered in source order, not edge order", () => {
     const prompt = userPrompt(ctx(caller, [save, parseBody, validate, notify]));
     const lines = prompt.split("\n").filter((l) => /^\s+\d+\. /.test(l));
     expect(lines).toHaveLength(4);
@@ -118,6 +118,7 @@ describe("summarizer prompt — call order", () => {
       expect(sys).toContain(marker);
     }
     // The ordered flow is only useful if the summary narrates it.
-    expect(sys).toContain("three or more ordered callees");
+    expect(sys).toContain("lexical source positions, not runtime order");
+    expect(sys).toContain("static sites, not runtime counts");
   });
 });

@@ -60,7 +60,8 @@ function buildChunkMessages(
     {
       role: "user", content:
         `You are summarizing chunk ${chunkIndex + 1} of ${totalChunks} from a large code node named "${nodeName}".\n` +
-        `Provide a concise technical summary of what this chunk does. No business or security analysis yet.\n\n` +
+        `Fill <technical> with the calls and effects visible in this chunk, including guards, awaits and scheduled work. ` +
+        `Do not infer steps across chunk boundaries. Keep the required tags; leave business and security summary empty and severity none.\n\n` +
         `\`\`\`\n${chunk}\n\`\`\``
     },
   ];
@@ -85,7 +86,8 @@ function buildReduceMessages(
     {
       role: "user", content:
         `The following are chunk summaries of a large code node named "${nodeName}".\n` +
-        `Based on these summaries, produce the final complete summary in the required XML format.\n\n` +
+        `Produce the final complete summary from the available evidence in the required XML format. Chunk order is source order, not execution order; ` +
+        `chunks can overlap or be missing. Deduplicate overlapping steps and avoid inventing transitions, guarantees or missing code.\n\n` +
         `${summaryList}`
     },
   ];
