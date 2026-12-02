@@ -13,6 +13,7 @@ export interface ScoringResult {
         removedEdgeCount: number;
         averageNodeScore: number;
         topScoringNodes: {
+            nodeId: string;
             name: string;
             score: number;
             type: string;

@@ -571,6 +571,25 @@ describe("scoreAndFilter", () => {
     expect(result.stats.topScoringNodes[0]).toHaveProperty("score");
   });
 
+  it("should carry nodeId so a top node is uniquely identifiable", () => {
+    // Same name in two files: name+type cannot tell them apart, nodeId can.
+    const nodes = [
+      makeFileNode("src/payment.ts"),
+      makeFileNode("src/refund.ts"),
+      makeNode({ id: "payment::handle", name: "handle", endLine: 50, parentFile: "file::src/payment.ts" }),
+      makeNode({ id: "refund::handle",  name: "handle", endLine: 50, parentFile: "file::src/refund.ts" }),
+    ];
+
+    const result = scoreAndFilter(nodes, []);
+    const ids = result.stats.topScoringNodes.map((n) => n.nodeId);
+
+    expect(ids).toEqual(expect.arrayContaining(["payment::handle", "refund::handle"]));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const node of result.stats.topScoringNodes) {
+      expect(typeof node.nodeId).toBe("string");
+    }
+  });
+
   it("should respect threshold overrides from UI", () => {
     const nodes = [
       makeFileNode("src/payment.ts"),

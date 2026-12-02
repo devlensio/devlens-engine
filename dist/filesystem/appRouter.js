@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { relativizeRoutes } from "./relativePaths.js";
 // Converts a filesystem path to a URL path
 // e.g. /users/[userId]/posts → /users/:userId/posts
 function toUrlPath(relativePath) {
@@ -32,21 +33,27 @@ function extractParams(urlPath) {
     const matches = urlPath.match(/:([a-zA-Z]+)\*?/g) || [];
     return matches.map((m) => m.replace(":", "").replace("*", ""));
 }
-// Determines the RouteNodeType from a filename
+// Determines the RouteNodeType from a filename. Mirrors the Next.js App Router
+// routing files: layout, page, loading, not-found, error, global-error, route,
+// template, default, plus the newer global-not-found. Every one is valid as
+// .ts/.tsx/.js/.jsx except route handlers, which may not be JSX.
 function getRouteNodeType(fileName) {
-    if (fileName === "page.tsx" || fileName === "page.ts" || fileName === "page.jsx" || fileName === "page.js")
-        return "PAGE";
-    if (fileName === "layout.tsx" || fileName === "layout.ts" || fileName === "layout.jsx" || fileName === "layout.js")
-        return "LAYOUT";
-    if (fileName === "loading.tsx" || fileName === "loading.ts")
-        return "LOADING";
-    if (fileName === "error.tsx" || fileName === "error.ts")
-        return "ERROR";
-    if (fileName === "not-found.tsx" || fileName === "not-found.ts")
-        return "NOT_FOUND";
-    if (fileName === "route.ts" || fileName === "route.js")
-        return "API_ROUTE";
-    return null;
+    const ext = path.extname(fileName);
+    if (ext !== ".ts" && ext !== ".tsx" && ext !== ".js" && ext !== ".jsx")
+        return null;
+    switch (path.basename(fileName, ext)) {
+        case "page": return "PAGE";
+        case "layout": return "LAYOUT";
+        case "template": return "TEMPLATE";
+        case "default": return "DEFAULT";
+        case "not-found": return "NOT_FOUND";
+        case "global-not-found": return "GLOBAL_NOT_FOUND";
+        case "loading": return "LOADING";
+        case "error": return "ERROR";
+        case "global-error": return "GLOBAL_ERROR";
+        case "route": return ext === ".ts" || ext === ".js" ? "API_ROUTE" : null;
+        default: return null;
+    }
 }
 // Finds the closest layout file that wraps a given route
 function findLayoutPath(filePath, appDir) {
@@ -75,7 +82,14 @@ function walkAppDir(currentDir, appDir, nodes) {
             continue;
         // Get path relative to app directory
         const relativePath = path.relative(appDir, path.dirname(fullPath));
-        const urlPath = relativePath === "." ? "/" : toUrlPath(relativePath);
+        const parentUrl = relativePath === "." ? "/" : toUrlPath(relativePath);
+        // Only page and route define a URL. Every other routing file (layout aside —
+        // its path is already recorded on the page) belongs to the segment but has no
+        // URL of its own, so give it its own segment to keep it a distinct node.
+        const ownsSegment = nodeType === "PAGE" || nodeType === "API_ROUTE" || nodeType === "LAYOUT";
+        const urlPath = ownsSegment
+            ? parentUrl
+            : `${parentUrl === "/" ? "" : parentUrl}/${path.parse(entry.name).name}`;
         const params = extractParams(urlPath);
         const isDynamic = params.length > 0;
         const isCatchAll = urlPath.includes("*");
@@ -122,5 +136,5 @@ export function analyzeAppRouter(repoPath) {
         });
     }
     walkAppDir(appDir, appDir, nodes);
-    return nodes;
+    return relativizeRoutes(nodes, repoPath);
 }

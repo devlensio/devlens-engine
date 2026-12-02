@@ -3,6 +3,7 @@
 import { Project, SyntaxKind } from "ts-morph";
 import path from "path";
 import fs from "fs";
+import { relativizeRoutes } from "./relativePaths.js";
 const IGNORE_DIRS = [
     "node_modules", "dist", "build",
     ".next", "coverage", ".git",
@@ -239,5 +240,5 @@ export function analyzeReactRouterRoutes(repoPath) {
             }
         }
     }
-    return nodes;
+    return relativizeRoutes(nodes, repoPath);
 }

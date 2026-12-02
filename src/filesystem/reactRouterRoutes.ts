@@ -5,6 +5,7 @@ import { Project, SyntaxKind } from "ts-morph";
 import path from "path";
 import fs from "fs";
 import type { RouteNode } from "../types.js";
+import { relativizeRoutes } from "./relativePaths.js";
 
 const IGNORE_DIRS = [
   "node_modules", "dist", "build",
@@ -263,5 +264,5 @@ export function analyzeReactRouterRoutes(repoPath: string): RouteNode[] {
     }
   }
 
-  return nodes;
+  return relativizeRoutes(nodes, repoPath);
 }

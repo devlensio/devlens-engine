@@ -45,15 +45,16 @@ function addFilesRecursively(dir: string, project: Project): void {
   }
 }
 
-// Creates a ghost node for an event
-function createGhostNode(eventName: string): CodeNode {
+// Creates a ghost node for an event, anchored at the file that first references
+// it so every filePath in the graph resolves to a real source file.
+function createGhostNode(eventName: string, filePath: string, startLine: number): CodeNode {
   return {
     id: `ghost::event:${eventName}`,
     name: `event:${eventName}`,
     type: "GHOST",
-    filePath: "",
-    startLine: 0,
-    endLine: 0,
+    filePath,
+    startLine,
+    endLine: startLine,
     metadata: {
       ghostType: "event",
       eventName,
@@ -216,7 +217,11 @@ export function detectEventEdges(
       // ─── Get or create ghost node ──────────────────────────────────────────
       let ghostNode = ghostsByEventName.get(eventName);
       if (!ghostNode) {
-        ghostNode = createGhostNode(eventName);
+        ghostNode = createGhostNode(
+          eventName,
+          path.relative(repoPath, file.getFilePath()).replace(/\\/g, "/"),
+          call.getStartLineNumber(),
+        );
         ghostsByEventName.set(eventName, ghostNode);
         ghostNodes.push(ghostNode);
       }

@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { relativizeRoutes } from "./relativePaths.js";
 // Converts a filesystem path to a URL path
 // e.g. users/[userId]/posts → /users/:userId/posts
 function toUrlPath(relativePath) {
@@ -105,5 +106,5 @@ export function analyzePagesRouter(repoPath) {
         });
     }
     walkPagesDir(pagesDir, pagesDir, nodes);
-    return nodes;
+    return relativizeRoutes(nodes, repoPath);
 }

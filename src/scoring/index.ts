@@ -23,7 +23,7 @@ export interface ScoringResult {
     removedNodeCount: number;
     removedEdgeCount: number;
     averageNodeScore: number;
-    topScoringNodes: { name: string; score: number; type: string }[];
+    topScoringNodes: { nodeId: string; name: string; score: number; type: string }[];
   };
 }
 
@@ -155,6 +155,7 @@ export function scoreAndFilter(
   const topScoringNodes = nodes
     .filter((n) => n.type !== "FILE")
     .map((n) => ({
+      nodeId: n.id,
       name: n.name,
       type: n.type,
       score: nodeScores.get(n.id) ?? 0,

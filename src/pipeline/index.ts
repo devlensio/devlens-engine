@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { execSync } from "child_process";
 import { analyzeFingerprint } from "../fingerprint/index.js";
 import { analyzeFilesystem } from "../filesystem/index.js";
+import { toRepoRelative } from "../filesystem/relativePaths.js";
 import { parseRepo } from "../parser/index.js";
 import { detectEdges } from "../graph/index.js";
 import { buildThirdPartyNodes } from "../graph/thirdPartyLibs.js";
@@ -43,7 +44,7 @@ export interface PipelineStats {
   removedNodeCount: number;
   removedEdgeCount: number;
   averageNodeScore: number;
-  topScoringNodes: { name: string; score: number; type: string }[];
+  topScoringNodes: { nodeId: string; name: string; score: number; type: string }[];
   topScoringFiles: { name: string; score: number; filePath: string }[];
 }
 
@@ -175,8 +176,8 @@ export function routesToCodeNodes(
     const kept = keepByUrl.get(route.urlPath);
     if (kept && kept !== route && LAYOUT_RANK[route.type as string] !== undefined) continue;
 
-    // Make filePath relative — same as parser does for all other nodes
-    const relativeFilePath = path.relative(repoPath, route.filePath).replace(/\\/g, "/");
+    // Same filePath shape the parser gives every other node.
+    const relativeFilePath = toRepoRelative(repoPath, route.filePath);
 
     if (route.type === "BACKEND_ROUTE") {
       // Each backend route = one node per HTTP method + path combination

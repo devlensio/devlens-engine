@@ -2,6 +2,7 @@ import { Project, SyntaxKind } from "ts-morph";
 import path from "path";
 import fs from "fs";
 import type { BackendRouteNode, BackendFramework, Framework } from "../types.js";
+import { relativizeRoutes } from "./relativePaths.js";
 
 const HTTP_METHODS = [
   "get", "post", "put", "delete",
@@ -512,5 +513,5 @@ export function analyzeBackendRoutes(repoPath: string, framework: Framework): Ba
     }
   }
 
-  return nodes;
+  return relativizeRoutes(nodes, repoPath);
 }

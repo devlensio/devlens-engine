@@ -17,7 +17,7 @@ export interface ProjectFingerprint {
     databases: DatabaseLibrary[];
     rawDependencies: Record<string, string>;
 }
-export type RouteNodeType = "PAGE" | "LAYOUT" | "API_ROUTE" | "LOADING" | "ERROR" | "MIDDLEWARE" | "NOT_FOUND" | "REACT_ROUTER_ROUTE";
+export type RouteNodeType = "PAGE" | "LAYOUT" | "TEMPLATE" | "DEFAULT" | "API_ROUTE" | "LOADING" | "ERROR" | "GLOBAL_ERROR" | "MIDDLEWARE" | "NOT_FOUND" | "GLOBAL_NOT_FOUND" | "REACT_ROUTER_ROUTE";
 export interface RouteNode {
     type: RouteNodeType;
     nodeId?: string;

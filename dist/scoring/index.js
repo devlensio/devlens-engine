@@ -102,6 +102,7 @@ export function scoreAndFilter(nodes, edges, thresholds, existingScores // when 
     const topScoringNodes = nodes
         .filter((n) => n.type !== "FILE")
         .map((n) => ({
+        nodeId: n.id,
         name: n.name,
         type: n.type,
         score: nodeScores.get(n.id) ?? 0,

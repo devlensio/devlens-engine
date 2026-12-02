@@ -1,6 +1,7 @@
 import path from "path";
 import { createHash } from "crypto";
 import { execSync } from "child_process";
+import { toRepoRelative } from "../filesystem/relativePaths.js";
 import { scoreAndFilter } from "../scoring/index.js";
 import { runExtractor } from "../extractors/runner.js";
 //  Helpers 
@@ -99,8 +100,8 @@ export function routesToCodeNodes(routes, repoPath) {
         const kept = keepByUrl.get(route.urlPath);
         if (kept && kept !== route && LAYOUT_RANK[route.type] !== undefined)
             continue;
-        // Make filePath relative — same as parser does for all other nodes
-        const relativeFilePath = path.relative(repoPath, route.filePath).replace(/\\/g, "/");
+        // Same filePath shape the parser gives every other node.
+        const relativeFilePath = toRepoRelative(repoPath, route.filePath);
         if (route.type === "BACKEND_ROUTE") {
             // Each backend route = one node per HTTP method + path combination
             const name = `${route.httpMethod} ${route.urlPath}`;

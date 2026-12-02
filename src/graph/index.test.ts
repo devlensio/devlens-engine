@@ -475,6 +475,9 @@ describe("detectEventEdges", () => {
 
     expect(emitEdge).toBeDefined();
     expect(ghostNode).toBeDefined();
+    // Ghost nodes must point at a real file, not an empty path.
+    expect(ghostNode?.filePath).toBe("src/payment.ts");
+    expect(ghostNode?.startLine).toBeGreaterThan(0);
     deleteFakeRepo(repoPath);
   });
 
@@ -724,6 +727,25 @@ describe("detectNavigationEdges", () => {
     };
   }
 
+  /** Builds a Next.js route node of an arbitrary kind (NOT_FOUND, LOADING, …). */
+  function routeNode(urlPath: string, routeNodeType: string, filePath: string): CodeNode {
+    return {
+      id: `${filePath}::${urlPath}`,
+      name: urlPath,
+      type: "ROUTE",
+      filePath,
+      startLine: 1,
+      endLine: 1,
+      metadata: {
+        urlPath,
+        routeNodeType,
+        isDynamic: false,
+        framework: "nextjs",
+        routeKind: "nextjs",
+      },
+    };
+  }
+
   it("creates a NAVIGATES_TO edge for navigate('/dashboard')", () => {
     const repoPath = createFakeRepo({
       "src/Page.tsx": `
@@ -830,9 +852,112 @@ describe("detectNavigationEdges", () => {
     expect(ghost?.type).toBe("ROUTE");
     expect(ghost?.id.startsWith("[npm]/")).toBe(false);
     expect(ghost?.metadata.isUnresolved).toBe(true);
+    // Anchored at the callsite, never at the "[route]" id namespace.
+    expect(ghost?.filePath).toBe("src/Page.tsx");
+    expect(ghost?.startLine).toBeGreaterThan(0);
 
     const edge = edges.find((e) => e.to === "[route]::/nope-not-a-route");
     expect(edge?.metadata?.matchType).toBe("unresolved");
+    deleteFakeRepo(repoPath);
+  });
+
+  it("resolves an unmatched target to the real not-found definition", () => {
+    const repoPath = createFakeRepo({
+      "src/Page.tsx": `
+        import { useRouter } from "next/navigation";
+        export function Page() {
+          const router = useRouter();
+          function go() { router.push('/404'); }
+          return null;
+        }
+      `,
+    });
+    const { nodes } = parseRepo(repoPath);
+    // Next.js docs: the root app/not-found.js renders for unmatched URLs.
+    const notFound = routeNode("/not-found", "NOT_FOUND", "src/app/not-found.jsx");
+    const { edges, ghostNodes } = detectNavigationEdges([...nodes, notFound], repoPath);
+
+    const edge = edges.find((e) => e.type === "NAVIGATES_TO");
+    expect(edge?.to).toBe(notFound.id);
+    // Still flagged as unresolved so dead links remain findable.
+    expect(edge?.metadata?.matchType).toBe("unresolved");
+    expect(edge?.metadata?.path).toBe("/404");
+    expect(ghostNodes).toHaveLength(0);
+    deleteFakeRepo(repoPath);
+  });
+
+  it("prefers global-not-found over a nested not-found boundary", () => {
+    const repoPath = createFakeRepo({
+      "src/Page.tsx": `
+        import { useRouter } from "next/navigation";
+        export function Page() {
+          const router = useRouter();
+          function go() { router.push('/nope'); }
+          return null;
+        }
+      `,
+    });
+    const { nodes } = parseRepo(repoPath);
+    const nested = routeNode("/anime/:id/not-found", "NOT_FOUND", "src/app/anime/[id]/not-found.jsx");
+    const global = routeNode("/global-not-found", "GLOBAL_NOT_FOUND", "src/app/global-not-found.jsx");
+    const { edges } = detectNavigationEdges([...nodes, nested, global], repoPath);
+
+    expect(edges.find((e) => e.type === "NAVIGATES_TO")?.to).toBe(global.id);
+    deleteFakeRepo(repoPath);
+  });
+
+  it("keeps a callsite-anchored ghost when the app has no not-found boundary", () => {
+    const repoPath = createFakeRepo({
+      "src/Page.tsx": `
+        import { useRouter } from "next/navigation";
+        export function Page() {
+          const router = useRouter();
+          function go() { router.push('/nope'); }
+          return null;
+        }
+      `,
+    });
+    const { nodes } = parseRepo(repoPath);
+    const { edges, ghostNodes } = detectNavigationEdges([...nodes], repoPath);
+
+    expect(ghostNodes).toHaveLength(1);
+    expect(ghostNodes[0]!.filePath).toBe("src/Page.tsx");
+    expect(edges.find((e) => e.type === "NAVIGATES_TO")?.metadata?.matchType).toBe("unresolved");
+    deleteFakeRepo(repoPath);
+  });
+
+  it("drops external URLs entirely — no ghost node, no edge", () => {
+    const repoPath = createFakeRepo({
+      "src/Nav.tsx": `
+        import Link from "next/link";
+        export function Nav() {
+          return <Link href="https://discord.gg/abc">Join</Link>;
+        }
+      `,
+    });
+    const { nodes } = parseRepo(repoPath);
+    const { edges, ghostNodes } = detectNavigationEdges([...nodes], repoPath);
+
+    expect(ghostNodes).toHaveLength(0);
+    expect(edges.filter((e) => e.type === "NAVIGATES_TO")).toHaveLength(0);
+    deleteFakeRepo(repoPath);
+  });
+
+  it("never emits a node whose filePath is the [route] id namespace", () => {
+    const repoPath = createFakeRepo({
+      "src/Page.tsx": `
+        import { useNavigate } from "react-router-dom";
+        export function Page() {
+          const navigate = useNavigate();
+          function go() { navigate('/missing'); }
+          return null;
+        }
+      `,
+    });
+    const { nodes } = parseRepo(repoPath);
+    const { ghostNodes } = detectNavigationEdges([...nodes], repoPath);
+
+    for (const n of ghostNodes) expect(n.filePath).not.toBe("[route]");
     deleteFakeRepo(repoPath);
   });
 

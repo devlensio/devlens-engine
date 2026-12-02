@@ -229,14 +229,30 @@ function extractNavCallsFromFile(sourceFile, project) {
     }
     return results;
 }
-function makeGhostRoute(id, target, flags) {
+// Per Next.js docs, the root app/not-found.js (or global-not-found.js when
+// enabled) renders for any URL the app doesn't handle. Unmatched navigation
+// targets therefore resolve to that real definition instead of a synthetic node.
+function findNotFoundBoundary(nodes) {
+    const boundaries = nodes.filter((n) => n.type === "ROUTE" &&
+        (n.metadata.routeNodeType === "NOT_FOUND" || n.metadata.routeNodeType === "GLOBAL_NOT_FOUND"));
+    if (boundaries.length === 0)
+        return null;
+    const global = boundaries.find((n) => n.metadata.routeNodeType === "GLOBAL_NOT_FOUND");
+    if (global)
+        return global;
+    // Root-most boundary: fewest url segments.
+    return boundaries.sort((a, b) => String(a.metadata.urlPath).split("/").length - String(b.metadata.urlPath).split("/").length)[0];
+}
+// A navigation target with no matching route is still a real graph node, so it
+// is anchored at the file that references it — every filePath must resolve.
+function makeGhostRoute(id, target, owner, startLine, flags) {
     return {
         id,
         name: target,
         type: "ROUTE",
-        filePath: "[route]",
-        startLine: 0,
-        endLine: 0,
+        filePath: owner.filePath,
+        startLine,
+        endLine: startLine,
         metadata: {
             urlPath: target,
             routeKind: "react-router",
@@ -251,6 +267,7 @@ export function detectNavigationEdges(nodes, repoPath) {
     const dedupSet = new Set();
     const ghostMap = new Map();
     const index = buildNavRouteIndex(nodes);
+    const notFoundBoundary = findNotFoundBoundary(nodes);
     const existingIds = new Set(nodes.map(n => n.id));
     const project = new Project({
         compilerOptions: { allowJs: true, checkJs: false, jsx: 4, strict: false },
@@ -291,30 +308,23 @@ export function detectNavigationEdges(nodes, repoPath) {
             if (owner === null)
                 continue;
             const rawTarget = loc.resolvedUrl;
+            // External URLs are not app routes; normalizeUrl rejects them.
+            const normalized = normalizeUrl(rawTarget);
+            if (!normalized)
+                continue; // relative / external / unparseable → skip
+            const match = matchNavRoute(normalized, index);
+            const matchType = match ? (match.isDynamic ? "dynamic" : "exact") : "unresolved";
             let toId;
-            let matchType;
-            if (rawTarget.startsWith("http://") || rawTarget.startsWith("https://")) {
-                toId = `[route]::${rawTarget}`;
-                matchType = "external";
-                if (!existingIds.has(toId) && !ghostMap.has(toId)) {
-                    ghostMap.set(toId, makeGhostRoute(toId, rawTarget, { isExternal: true }));
-                }
+            if (match) {
+                toId = match.routeNode.id;
+            }
+            else if (notFoundBoundary) {
+                toId = notFoundBoundary.id;
             }
             else {
-                const normalized = normalizeUrl(rawTarget);
-                if (!normalized)
-                    continue; // relative / unparseable → can't reason, skip
-                const match = matchNavRoute(normalized, index);
-                if (match) {
-                    toId = match.routeNode.id;
-                    matchType = match.isDynamic ? "dynamic" : "exact";
-                }
-                else {
-                    toId = `[route]::${normalized}`;
-                    matchType = "unresolved";
-                    if (!existingIds.has(toId) && !ghostMap.has(toId)) {
-                        ghostMap.set(toId, makeGhostRoute(toId, normalized, { isUnresolved: true }));
-                    }
+                toId = `[route]::${normalized}`;
+                if (!existingIds.has(toId) && !ghostMap.has(toId)) {
+                    ghostMap.set(toId, makeGhostRoute(toId, normalized, owner, loc.startLine, { isUnresolved: true }));
                 }
             }
             const dedupKey = `${owner.id}→${toId}:${loc.method}`;

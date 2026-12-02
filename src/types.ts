@@ -87,11 +87,15 @@ export interface ProjectFingerprint {
 export type RouteNodeType =
   | "PAGE"
   | "LAYOUT"
+  | "TEMPLATE"
+  | "DEFAULT"
   | "API_ROUTE"
   | "LOADING"
   | "ERROR"
+  | "GLOBAL_ERROR"
   | "MIDDLEWARE"
   | "NOT_FOUND"
+  | "GLOBAL_NOT_FOUND"
   | "REACT_ROUTER_ROUTE";
 
 export interface RouteNode {

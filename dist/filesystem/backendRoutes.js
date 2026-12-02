@@ -1,6 +1,7 @@
 import { Project, SyntaxKind } from "ts-morph";
 import path from "path";
 import fs from "fs";
+import { relativizeRoutes } from "./relativePaths.js";
 const HTTP_METHODS = [
     "get", "post", "put", "delete",
     "patch", "options", "head",
@@ -456,5 +457,5 @@ export function analyzeBackendRoutes(repoPath, framework) {
             }
         }
     }
-    return nodes;
+    return relativizeRoutes(nodes, repoPath);
 }
